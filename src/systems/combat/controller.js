@@ -1857,6 +1857,10 @@ function prepareCombatUnit(unit, side, counts = {}, playerState = null, playerUn
   unit.healReductionRemainingMs = 0;
   unit.healReductionDurationMs = 0;
   unit.basicAttackCount = 0;
+  delete unit.luciaCrystalTargets;
+  unit.seresShield = 0;
+  unit.seresShieldRemainingMs = 0;
+  unit.seresShieldDurationMs = 0;
   unit.samjaeMarks = 0;
   unit.flameAttacks = 0;
   unit.mealTimeCasts = 0;
@@ -2135,7 +2139,7 @@ function dealDamage(source, target, amount, options = {}) {
       target.traitSanctuaryShieldBySource.set(sourceId, Math.max(0, sourceShield - sourceAbsorbed));
       sanctuarySourceAbsorbed -= sourceAbsorbed;
     }
-    for (const field of ["leniShield", "mirkaShield", "theodoreShield"]) {
+    for (const field of ["leniShield", "mirkaShield", "theodoreShield", "seresShield"]) {
       if (trackedAbsorbed <= 0) break;
       const fieldAbsorbed = Math.min(target[field] || 0, trackedAbsorbed);
       target[field] = Math.max(0, (target[field] || 0) - fieldAbsorbed);
@@ -2834,6 +2838,11 @@ function basicAttack(attacker, enemies) {
   attacker.status = "attacking";
   const effects = [combatEffect(attacker, target, "attack", { amount: damage, critical: hit.critical })];
   let precisionMessage = hit.critical && damage > 0 ? triggerPrecisionCritical(attacker, target) : "";
+  if (damage > 0 && target.hp > 0 && attacker.luciaCrystalTargets?.delete(target.id)) {
+    const crystalDamage = dealSkillDamage(attacker, target, attacker.skillAmp * 0.55 + 8);
+    effects.push({ ...combatEffect(attacker, target, "skill", { amount: crystalDamage, extra: true }), kind: "magic" });
+    precisionMessage += ` / 수정 파괴 ${crystalDamage} 피해`;
+  }
   if (hit.rearmed) precisionMessage += " / 기습 재장전";
   const theodore = living(state.combatGrid || [])
     .find((unit) => unit.side === attacker.side && unit !== attacker && unitAugmentEffect(unit, "theodoreSniperProtocol"));
@@ -4602,6 +4611,53 @@ function castDebiMarleneSkill(caster, enemies) {
   return { message: `${caster.name} 트윈즈러시: ${targets.length}명 ${total} 피해`, effects };
 }
 
+function castSeresSkill(caster, allies) {
+  const targets = unitsInRange(caster, allies, 2);
+  const amount = skillOutput(caster, caster.maxHp * 0.15 + caster.skillAmp * 0.65 + 8);
+  const effects = targets.map((target) => {
+    const shield = grantTimedShield(target, "seresShield", amount, 2500);
+    return combatEffect(caster, target, "shield", { amount: shield });
+  });
+  playSkillVisual?.({ type: "hart-peacemaker", fromId: caster.id, targetIds: targets.map((unit) => unit.id) });
+  return { message: `${caster.name} 빛에게 바치는 맹세: ${targets.length}명 보호막`, effects };
+}
+
+function castCraverSkill(caster, enemies) {
+  const target = pickTarget(caster, enemies);
+  if (!target) return { message: "", effects: [] };
+  const targets = targetsAroundUnit(target, enemies, 1);
+  const effects = [];
+  let stunned = 0;
+  for (const enemy of targets) {
+    const damage = dealSkillDamage(caster, enemy, caster.atk * 0.45 + caster.skillAmp * 0.9 + 8);
+    effects.push({ ...combatEffect(caster, enemy, "skill", { amount: damage }), kind: "impact" });
+    if (damage <= 0 || enemy.hp <= 0) continue;
+    applyStunMs(enemy, 650);
+    stunned++;
+  }
+  playSkillVisual?.({ type: "sissela-liberation", fromId: target.id, targetIds: targets.map((unit) => unit.id) });
+  return { message: `${caster.name} 백플립: ${targets.length}명 타격 / ${stunned}명 행동 불가`, effects };
+}
+
+function castLuciaSkill(caster, enemies) {
+  const target = farthestEnemy(caster, enemies);
+  if (!target) return { message: "", effects: [] };
+  const targets = wideLineTargetsBetween(caster, target, enemies, 0.65);
+  const effects = [];
+  let marked = 0;
+  caster.luciaCrystalTargets ||= new Set();
+  for (const enemy of targets) {
+    const damage = dealSkillDamage(caster, enemy, caster.skillAmp * 1.35 + 14);
+    effects.push({ ...combatEffect(caster, enemy, "skill", { amount: damage }), kind: "arrow" });
+    if (damage <= 0 || enemy.hp <= 0) continue;
+    if (caster.luciaCrystalTargets.has(enemy.id)) applyStunMs(enemy, 800);
+    caster.luciaCrystalTargets.add(enemy.id);
+    marked++;
+  }
+  playSkillVisual?.({ type: "martina-fast-forward", fromId: caster.id, targetIds: [target.id] });
+  return { message: `${caster.name} 총사의 예법: ${targets.length}명 타격 / 수정 ${marked}명`, effects };
+}
+
 function castTheodoreSkill(caster, allies) {
   const targets = lowestHpAllies(allies, 3);
   const effects = [];
@@ -5085,6 +5141,9 @@ function castSkill(caster, allies, enemies) {
   if (caster.skillId === "piolo_nunchaku_flurry") return withSkillName(caster, castPioloSkill(caster, enemies));
   if (caster.skillId === "debi_marlene_twins_rush") return withSkillName(caster, castDebiMarleneSkill(caster, enemies));
   if (caster.skillId === "theodore_energy_field") return withSkillName(caster, castTheodoreSkill(caster, allies));
+  if (caster.skillId === "seres_oath") return withSkillName(caster, castSeresSkill(caster, allies));
+  if (caster.skillId === "craver_backflip") return withSkillName(caster, castCraverSkill(caster, enemies));
+  if (caster.skillId === "lucia_musketeer") return withSkillName(caster, castLuciaSkill(caster, enemies));
   if (caster.skillId === "johann_sanctuary") return withSkillName(caster, castJohannSkill(caster, allies));
   if (caster.skillId === "emma_magic_hat") return withSkillName(caster, castEmmaSkill(caster, enemies));
   if (caster.skillId === "daniel_masterpiece") return withSkillName(caster, castDanielSkill(caster, enemies));
@@ -5505,7 +5564,7 @@ function advanceTimedStatuses(units, stepMs) {
         unit.witchShield = 0;
       }
     }
-    for (const field of ["mirkaShield", "theodoreShield"]) {
+    for (const field of ["mirkaShield", "theodoreShield", "seresShield"]) {
       const remainingField = `${field}RemainingMs`;
       const durationField = `${field}DurationMs`;
       if (unit[remainingField] > 0) {
@@ -6129,6 +6188,10 @@ async function simulate(options = {}) {
     unit.theodoreShield = 0;
     unit.theodoreShieldRemainingMs = 0;
     unit.theodoreShieldDurationMs = 0;
+    unit.seresShield = 0;
+    unit.seresShieldRemainingMs = 0;
+    unit.seresShieldDurationMs = 0;
+    delete unit.luciaCrystalTargets;
     unit.sanctuaryRemainingMs = 0;
     unit.nickyGuardRemainingMs = 0;
     unit.nickyCounterReady = 0;

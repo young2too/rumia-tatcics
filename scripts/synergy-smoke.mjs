@@ -81,7 +81,7 @@ function validateTraitData() {
   );
 
   const activeRoster = roster.filter((unit) => unit.active !== false);
-  assert.equal(activeRoster.length, 66, "Active roster must contain 66 units");
+  assert.equal(activeRoster.length, 69, "Active roster must contain 69 units");
   for (const unit of activeRoster) {
     const traits = unitTraits(unit);
     assert.equal(traits.length, 2, `${unit.name}: expected exactly two synergies`);
@@ -395,7 +395,7 @@ validateNewAugments();
 console.log("OK unit base stats | 1-cost +10% / 2-cost +7% / 3-cost +4% / 4-cost +8% / 5-cost +12% / PvE enemies unchanged");
 console.log("OK economy and boss tuning | PvE income 4 / PvP income 5 / Wickeline and Nadja nerfed");
 console.log("OK augment wiring | 입문 8종 규칙 패치 / 문장·왕관 시너지 카운트");
-console.log("OK skill contracts | 66 active units wired / numeric tooltips / critical behavior checks");
+console.log("OK skill contracts | 69 active units wired / numeric tooltips / critical behavior checks");
 
 const report = [];
 for (const trait of EXPECTED_TRAITS) {
@@ -507,4 +507,15 @@ assert(
 );
 console.log("OK 프리야 대지의메아리 | 정신집중 종료 후 생존 적 전원 타격");
 
+for (const [trait, names, logPatterns] of [
+  ["철벽", ["세레스", "현우"], [/세레스 빛에게 바치는 맹세: [2-9]명 보호막/]],
+  ["진형", ["크레이버", "아이솔"], [/크레이버 백플립: .* [1-9]명 행동 불가/]],
+  ["술식", ["루치아", "아디나"], [/루치아 총사의 예법: .* 수정 [1-9]명/, /루치아 → .* 수정 파괴 [1-9]\d* 피해/]],
+]) {
+  const combat = await runTraitCombat(trait, `synergy-smoke:new-unit:${names[0]}`, { names, enemyCount: 1, skipTriggerAssert: true });
+  for (const pattern of logPatterns) {
+    assert(combat.logs.some((message) => pattern.test(message)), `${names[0]}: ${pattern} not found in combat logs`);
+  }
+}
+console.log("OK new units | 세레스 광역 보호막 / 크레이버 행동 불가 / 루치아 수정 부여 및 파괴");
 console.log(`Synergy smoke OK: ${report.length} traits, ${report.reduce((sum, item) => sum + item.triggerCount, 0)} measured triggers.`);

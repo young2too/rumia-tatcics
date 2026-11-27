@@ -1,3 +1,5 @@
+import { createUnitPool } from "./units.js";
+
 const SAVE_FORMAT_VERSION = 2;
 const SAVE_SEASON_ID = "synergy-rework-261109";
 export function resetGameSavesForCurrentSeason(storageKey) {
@@ -128,6 +130,10 @@ const UNIT_RUNTIME_FIELDS = new Set([
   "dualContractSurvivorRemainingMs",
   "lukeCleaningBoost",
   "theodoreAssistReadyAt",
+  "luciaCrystalTargets",
+  "seresShield",
+  "seresShieldRemainingMs",
+  "seresShieldDurationMs",
   "trainingDummy",
 ]);
 
@@ -288,6 +294,9 @@ export function createSaveController({ state, balance, roster = [], storageKey, 
       return false;
     }
     Object.assign(state, normalizeSaveData(saved.data, balance, rosterByName));
+    if (state.gameMode !== "pvp") {
+      state.pool = { ...createUnitPool(roster, balance), ...state.pool };
+    }
     addLog?.("저장된 게임을 불러왔습니다.");
     return true;
   }
