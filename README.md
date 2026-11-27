@@ -32,6 +32,10 @@ https://rumia-tatcics.onrender.com
 - 스킬 구현(사실 이름만 있는것들)
 - 코드 리팩토링중...
 
+## Supabase 관리용 SQL
+
+스키마와 마이그레이션 SQL은 Git에서 추적하지 않습니다. 웹 앱 빌드와 실행에는 파일이 필요 없지만, 새 Supabase 프로젝트를 설정할 때는 별도로 보관한 SQL을 적용해야 합니다. 기존 파일은 제거 전 커밋 `0741c62`에서도 확인할 수 있습니다.
+
 ## PvP 웹 푸시 배포
 
 1. Supabase SQL Editor에서 `supabase-pvp-push-notifications.sql`을 실행합니다.
